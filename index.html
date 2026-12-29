@@ -50,7 +50,7 @@ dialog{background:#111;border:1px solid #333;border-radius:18px;color:inherit;wi
 @media(max-width:650px){#cloud{gap:5px 16px}#syncStatus{width:100%}#books{margin-top:20px}}
 html,html:fullscreen{background:#000}
 #reader{position:fixed;inset:0;overflow:hidden;background:#000;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:var(--screen-height,100dvh);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-#reader.immersive{grid-template-rows:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom)}
+#reader.immersive{grid-template-rows:minmax(0,1fr) auto;padding-bottom:env(safe-area-inset-bottom)}
 .immersive header,.immersive footer{display:none}
 .immersive #pages{width:100%}
 #pages{margin:0 auto}
@@ -59,6 +59,12 @@ html,html:fullscreen{background:#000}
 @media(max-width:420px){#reader header{padding:0 5px;gap:3px}#title{font-size:13px}}
 #rememberLabel{display:flex;align-items:center;gap:9px;color:#bbb;cursor:pointer;font-size:13px;min-height:44px;width:fit-content;line-height:1.4}
 #rememberDrive{width:17px;height:17px;flex:none;margin:0;cursor:pointer}
+#readingStrip{display:none}
+.immersive #readingStrip{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:30px;padding:0 clamp(16px,6.8vw,64px) 4px;color:#e0e0e0;background:#000;font:400 12px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;user-select:none}
+#bookProgress{text-align:right}
+#readTime{color:#c4c4c4}
+#measure{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;contain:strict;z-index:-1}
+@media(min-width:700px){.immersive #readingStrip{font-size:14px;height:34px}}
 </style>
 <body>
 <section id="library">
@@ -69,7 +75,7 @@ html,html:fullscreen{background:#000}
 <button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><label id="rememberLabel" hidden><input id="rememberDrive" type="checkbox">Remember this device until Google access expires</label><div id="books"></div></main></section>
 <section hidden id="reader"><header><button id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>Library</span></button><div id="title"></div>
 <div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button><button id="full" title="Full screen (F)" aria-label="Full screen" disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div></header>
-<div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer></section>
+<div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer><div id="readingStrip"><span id="bookPage"></span><time id="readTime"></time><span id="bookProgress"></span></div></section><div id="measure" inert aria-hidden="true"></div>
 <dialog id="panel" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></div><div id="chapters"></div><div id="settings"><label class="row" for="size">Font size <output id="value"></output></label><input type="range" min="14" max="36" value="20" id="size"></div></dialog>
 <div hidden id="notice" role="status"></div>
 <!-- epub.js 0.3.93
@@ -332,15 +338,97 @@ function resizing(state){
  },110);
 }
 new ResizeObserver(()=>{if(active?.ready&&active.box!==layoutKey().split(':').slice(0,2).join(':')){
- active.box=layoutKey().split(':').slice(0,2).join(':');resizing(active);
+ active.box=layoutKey().split(':').slice(0,2).join(':');resizing(active);if(immersive())updateStrip();
 }}).observe($('pages'));
 function immersive(){return readerBox.classList.contains('immersive')}
+// Fullscreen reading strip. Measure one spine section at a time without moving
+// the reader or generating bookmark changes. Counts are specific to this layout.
+const clockFormat=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+let minuteTimer,countTimer,countRun=0;
+function clockTick(){
+ clearTimeout(minuteTimer);
+ if(!immersive())return;
+ $('readTime').textContent=clockFormat.format(new Date());
+ minuteTimer=setTimeout(clockTick,60050-Date.now()%60000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)clockTick()});
+function showProgress(){
+ if(!immersive()||!position?.start||!active)return;
+ const {displayed,index}=position.start,counts=active.counts;
+ const left=$('bookPage'),right=$('bookProgress');
+ if(!counts||active.countLayout!==layoutKey()){
+  left.textContent='Counting…';right.textContent='';return;
+ }
+ if(counts[index]&&displayed.total>0)counts[index]=displayed.total;
+ if(counts.includes(null)){
+  left.textContent='Section '+displayed.page+' of '+displayed.total;
+  right.textContent=active.countFailed?'':'Counting…';return;
+ }
+ let total=0,before=0;
+ counts.forEach((n,i)=>{total+=n;if(i<index)before+=n});
+ const page=Math.min(total,before+displayed.page);
+ left.textContent='Page '+page+' of '+total;
+ const percent=page===total?100:Math.min(99,Math.round(100*(page-1)/total));
+ right.textContent=percent+'%';
+}
+function updateStrip(){
+ const run=++countRun;
+ clearTimeout(countTimer);clockTick();
+ if(!immersive()||!active)return;
+ const state=active;
+ showProgress();
+ countTimer=setTimeout(()=>countPages(state,run),260);
+}
+async function countPages(state,run){
+ const valid=()=>active===state&&run===countRun&&immersive();
+ if(!valid())return;
+ const layout=layoutKey(),sections=state.book.spine.spineItems;
+ const cacheKey='ohara.pages.1:'+state.item.id+':'+layout;
+ let counts;
+ try{counts=JSON.parse(sessionStorage.getItem(cacheKey))}catch{}
+ if(!Array.isArray(counts)||counts.length!==sections.length||!counts.every(n=>Number.isInteger(n)&&n>=0)){
+  counts=sections.map(section=>section.linear===false?0:null);
+ }
+ state.counts=counts;state.countLayout=layout;state.countFailed=false;
+ const rendition=state.view,manager=rendition.manager;
+ showProgress();
+ for(const section of sections){
+  if(!valid()||layoutKey()!==layout)return;
+  const i=section.index;
+  if(i===position?.start.index&&position.start.displayed.total>0)counts[i]=position.start.displayed.total;
+  if(counts[i]!==null)continue;
+  if(manager.layout.name==='pre-paginated'){counts[i]=1;continue}
+  let probe;
+  try{
+   probe=manager.createView(section,false);
+   $('measure').append(probe.element);
+   await timeout(probe.display(manager.request));
+   if(!valid())return;
+   const c=probe.contents;
+   rendition.themes.inject(c);rendition.themes.overrides(c);
+   await rendition.adjustImages(c);
+   await timeout(Promise.resolve(c.document.fonts?.ready));
+   if(!valid())return;
+   probe.expand(true);
+   counts[i]=Math.max(1,manager.layout.count(probe.width()).pages);
+  }catch{
+   state.countFailed=true;
+  }finally{
+   if(probe){probe.destroy();probe.element.remove()}
+  }
+  await new Promise(resolve=>setTimeout(resolve,12));
+ }
+ if(!valid())return;
+ showProgress();
+ if(!counts.includes(null))try{sessionStorage.setItem(cacheKey,JSON.stringify(counts))}catch{}
+}
+
 function focusMode(on){
  if(on!==immersive()){
   if(active&&position&&on)active.focusAnchor=visiblePoint(active.view,position);
   resizing(active);
   if(active&&!on)active.focusAnchor=null;
-  readerBox.classList.toggle('immersive',on);
+  readerBox.classList.toggle('immersive',on);updateStrip();
  }
  fitScreen();
 }
@@ -459,7 +547,7 @@ async function read(item){
   view.themes.fontSize($('size').value+'px');
   view.on('relocated',loc=>{
    if(active!==state||!loc.start)return;
-   position=loc;
+   position=loc;showProgress();
    const page=loc.start.displayed;
    const chapter=book.navigation.get(loc.start.href);
    $('where').textContent=(chapter?.label.trim()||'Section '+(loc.start.index+1))+'  ·  '+page.page+' / '+page.total;
