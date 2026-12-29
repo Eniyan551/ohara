@@ -523,7 +523,7 @@ $('size').onchange=()=>{
  requestAnimationFrame(()=>{if(active?.view===r)r.display(cfi)});
 };
 function decode(data){return Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer}
-// Ohara uses Google Identity Services' browser token flow. Credentials stay in memory.
+// Ohara uses Google Identity Services' browser token flow. Reuse an unexpired grant in this tab only. Never persist tokens in localStorage.
 const clientID='178006340360-fkdie5tn5bjcq1u7idbtkjhtu202fetm.apps.googleusercontent.com';
 const scopes=['drive.file','drive.appdata'].map(s=>'https://www.googleapis.com/auth/'+s);
 const driveRoot='https://www.googleapis.com';
@@ -533,6 +533,38 @@ let session=null,waiting=false,syncTimer,identityScript,authClient;
 const localGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const linked=()=>localGet('ohara.owner');
 const isHosted=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+const tabKey='ohara.drive.tab.v1';
+let chooseAccount=false;
+function forgetGrant(){
+ try{sessionStorage.removeItem(tabKey)}catch{}
+}
+function keepGrant(s){
+ try{
+  sessionStorage.setItem(tabKey,JSON.stringify({owner:linked(),clientID,token:s.token,until:s.until}));
+ }catch{} // Restricted browser storage still permits in-memory sync.
+}
+function startSession(token,until){
+ const s=session={token,until,controller:new AbortController(),cache:new Map(),full:true};
+ s.expiry=setTimeout(()=>{if(session===s)endSession()},Math.max(0,until-Date.now()));
+ return s;
+}
+function recoverSession(){
+ if(!isHosted||session||waiting)return;
+ try{
+  const grant=JSON.parse(sessionStorage.getItem(tabKey));
+  if(!grant||!linked()||grant.owner!==linked()||grant.clientID!==clientID||
+     typeof grant.token!=='string'||!grant.token||!Number.isSafeInteger(grant.until)||grant.until<=Date.now()){
+   forgetGrant();return;
+  }
+  const s=startSession(grant.token,grant.until);
+  waiting=true;status(navigator.onLine?'Restoring sync…':'Offline · Saved on this device');
+  libraryReady.then(()=>{
+   if(s!==session)return;
+   s.confirmed=true;waiting=false;
+   if(navigator.onLine)sync();else idle();
+  });
+ }catch{forgetGrant()}
+}
 function status(message){
  statusLine.textContent=message;
  oauth.textContent=session?'Sync now':linked()?'Reconnect Google':'Sign in with Google';
@@ -543,22 +575,28 @@ function idle(){
  status(!navigator.onLine?'Offline · Saved on this device':!isHosted?'Open the hosted site for Drive sync':linked()?'Saved locally · Reconnect to sync':'Saved on this device');
 }
 function endSession(){
+ forgetGrant();clearTimeout(syncTimer);
  const old=session;session=null;
  if(old){clearTimeout(old.expiry);old.controller.abort();old.token=''}
  waiting=false;idle();
 }
-$('logout').onclick=endSession;
+$('logout').onclick=()=>{
+ chooseAccount=true;endSession();
+ try{sessionStorage.removeItem('ohara.hint')}catch{}
+ status('Signed out · Books still available on this device');
+};
 function loadIdentity(){
  if(window.google?.accounts?.oauth2)return;
  if(identityScript)identityScript.remove();
  identityScript=document.createElement('script');
  identityScript.src='https://accounts.google.com/gsi/client';
  identityScript.async=true;
- identityScript.onerror=()=>status('Google sign-in unavailable · Check your connection or browser settings');
+ identityScript.onerror=()=>{if(!session)status('Google sign-in unavailable · Check your connection or browser settings')};
  identityScript.onload=()=>{if(!session&&!waiting)idle()};
  document.head.append(identityScript);
 }
 function check(s){
+ if(session===s&&Date.now()>=s.until)endSession();
  if(session!==s)throw Error('Session ended');
 }
 async function request(s,path,method='GET',body,raw=false){
@@ -707,21 +745,25 @@ async function sync(){
 }
 async function authorize(result){
  waiting=false;
- if(result.error||!result.access_token||!scopes.every(scope=>result.scope?.split(' ').includes(scope))){
+ if(result.error){chooseAccount=true;status('Reconnect and select your Drive account');return}
+ if(!result.access_token||!scopes.every(scope=>result.scope?.split(' ').includes(scope))){
   status('Both Drive permissions are needed. Try again.');return;
  }
- const s=session={token:result.access_token,controller:new AbortController(),cache:new Map(),full:true};
- s.expiry=setTimeout(()=>{if(session===s)endSession()},Math.max(1,Number(result.expires_in||3600)-30)*1000);
+ const until=Date.now()+Math.max(1,Number(result.expires_in||3600)-10)*1000;
+ const s=startSession(result.access_token,until);
  try{
   waiting=true;status('Checking Drive account…');
   const {user}=await request(s,'/drive/v3/about?fields=user(permissionId,emailAddress,displayName)');
   if(!user?.permissionId)throw Error('Account unavailable');
   const owner=linked();
   if(owner&&owner!==user.permissionId){
-   endSession();status('Use the original Google account for this library');return;
+   chooseAccount=true;endSession();status('Use the original Google account for this library');return;
   }
   if(!owner&&!confirm('Sync all imported EPUBs and reading positions on this browser with '+(user.emailAddress||user.displayName||'this Google Drive')+'? Books in the Ohara folder will also be saved on this device.')){endSession();return}
   localStorage.setItem('ohara.owner',user.permissionId);
+  chooseAccount=false;
+  keepGrant(s);
+  try{if(user.emailAddress)sessionStorage.setItem('ohara.hint',user.emailAddress)}catch{}
   await libraryReady;check(s);
   s.confirmed=true;waiting=false;sync();
  }catch(e){if(s===session){endSession();status('Could not connect · Check Drive access and browser storage')}}
@@ -732,17 +774,27 @@ oauth.onclick=()=>{
  waiting=true;status('Waiting for Google…');
  const failed=()=>{waiting=false;status('Sign-in interrupted · Allow pop-ups and try again')};
  try{
-  authClient=google.accounts.oauth2.initTokenClient({client_id:clientID,scope:scopes.join(' '),include_granted_scopes:false,callback:authorize,error_callback:failed});
-  authClient.requestAccessToken({prompt:'select_account'});
+  const returning=!!linked()&&!chooseAccount;
+  let hint;
+  try{if(returning)hint=sessionStorage.getItem('ohara.hint')}catch{}
+  const prompt=returning?'':'select_account';
+  authClient=google.accounts.oauth2.initTokenClient({client_id:clientID,prompt,...(hint?{login_hint:hint}:{}),scope:scopes.join(' '),include_granted_scopes:false,callback:authorize,error_callback:failed});
+  authClient.requestAccessToken({prompt});
  }catch{failed()}
 };
 window.addEventListener('online',()=>{if(!window.google?.accounts?.oauth2&&isHosted)loadIdentity();if(session)schedule(true,50);else idle()});
 window.addEventListener('offline',idle);
+window.addEventListener('pageshow',e=>{
+ if(!e.persisted)return;
+ if(session&&Date.now()>=session.until)endSession();
+ if(session)schedule(true,50);else recoverSession();
+});
 document.addEventListener('visibilitychange',()=>{if(session)schedule(!document.hidden,50)});
 window.addEventListener('storage',e=>{if(e.key?.startsWith('folio:position:')){if(active&&e.key===key(active.item.id))active.moved=false;draw();schedule()}});
 setInterval(()=>{if(session&&!document.hidden&&navigator.onLine)schedule(true,100)},60000);
 idle();
 if(isHosted){
+ recoverSession();
  if(navigator.onLine)loadIdentity();
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>status('Offline launch unavailable · Check sw.js'));
 }
