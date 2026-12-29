@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; worker-src 'self'; style-src https://accounts.google.com/gsi/style 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; frame-src https://accounts.google.com blob: 'self'; connect-src https://accounts.google.com https://www.googleapis.com blob: data:; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; worker-src 'self'; style-src https://accounts.google.com/gsi/style 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; frame-src https://accounts.google.com blob: 'self'; connect-src https://api.dictionaryapi.dev https://accounts.google.com https://www.googleapis.com blob: data:; base-uri 'self'; form-action 'none'">
 <title>Ohara · My library</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#deddd9;font:16px system-ui,sans-serif;color-scheme:dark}
@@ -67,7 +67,7 @@ html,html:fullscreen{background:#000}
 #readTime{color:#c4c4c4}
 #measure{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;contain:strict;z-index:-1}
 @media(min-width:700px){.immersive #readingStrip{font-size:14px;height:44px}}
-#openStats{display:flex;align-items:center;gap:10px;width:100%;padding:13px 15px;margin-top:8px;background:#0c121a;border:1px solid #1c3047;border-radius:12px;font-size:14px;text-align:left}
+#openStats,#openWords{display:flex;align-items:center;gap:10px;width:100%;padding:13px 15px;margin-top:8px;background:#0c121a;border:1px solid #1c3047;border-radius:12px;font-size:14px;text-align:left}
 #openStats svg,#todayShort,#timeBooks span:last-child{color:#89c3ff}
 #todayShort{margin-left:auto;font-variant-numeric:tabular-nums}
 #stats{width:min(94%,470px);background:#090b0e}
@@ -100,6 +100,26 @@ html,html:fullscreen{background:#000}
 .periodBooks{padding:0 0 12px;font-size:13px}
 .periodBooks div{display:flex;gap:8px;justify-content:space-between;padding:6px 0;color:#c6ccd2;overflow-wrap:anywhere}
 .periodBooks span:last-child{white-space:nowrap;color:#94caff}
+ 
+.extras{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+@media(max-width:620px){.extras{grid-template-columns:1fr}}
+#wordCount{margin-left:auto}
+#openWords svg,#wordCount,#wordSaved,#lookup a,#wordRows strong{color:#89c3ff}
+#lookup,#vocab{background:#080a0d;border-color:#24364b;overflow-wrap:anywhere;overscroll-behavior:contain}
+#wordRows,#definition{font-size:16px;line-height:1.55}
+#wordRows button{display:block;width:100%;padding:14px 0;border-top:1px solid #212830;text-align:left}
+#wordRows strong{font:22px Georgia,serif}
+#wordRows small,#wordBook{display:block;color:#a3adba;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:5px 0}
+#wordRows span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
+#definition{white-space:pre-line;margin:14px 0}
+#meaningCredit,#wordHint,#wordSaved,#wordWarning,#wordBook{font-size:13px;line-height:1.55}
+#wordHint,#meaningCredit{color:#aeb7c2}
+#wordWarning{color:#ffbca6}
+#findWord,.wordActions{display:flex;gap:10px;margin:16px 0 4px;flex-wrap:wrap}
+#findWord{margin-bottom:18px;flex-wrap:nowrap}
+#filterWords{min-width:0;background:#000;border:1px solid #344357;border-radius:10px;color:inherit;padding:0 10px;height:44px;font-size:16px}
+#findWord button,.wordActions button{background:#73b4ff;color:#071220;font-size:15px;border-radius:24px;padding:10px 16px;min-height:44px}
+.wordActions #saveWord{background:#101822;color:#aad4ff}
 </style>
 <body>
 <section id="library">
@@ -107,10 +127,20 @@ html,html:fullscreen{background:#000}
 <button id="add"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Open EPUB</button><input type="file" id="files" hidden multiple accept=".epub,application/epub+zip"></header>
 <main><div class="row"><div><h1>My library</h1><div id="count"></div></div>
 <div class="actions"><button id="grid" aria-label="Grid view" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
-<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><label id="rememberLabel" hidden><input id="rememberDrive" type="checkbox">Remember this device until Google access expires</label><button id="openStats" aria-label="Reading time and statistics"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Reading today <span id="todayShort">0s</span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><div id="books"></div></main></section>
+<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><label id="rememberLabel" hidden><input id="rememberDrive" type="checkbox">Remember this device until Google access expires</label><div class="extras"><button id="openStats" aria-label="Reading time and statistics"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Reading today <span id="todayShort">0s</span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><button id="openWords"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></svg>Vocabulary <span id="wordCount">0</span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div><div id="books"></div></main></section>
 <section hidden id="reader"><header><button id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>Library</span></button><div id="title"></div>
 <div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button><button id="full" title="Full screen (F)" aria-label="Full screen" disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div></header>
 <div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer><div id="readingStrip"><span id="bookPage"></span><button id="readTime" title="Clock · Tap for session time" aria-label="Switch between clock and session time"></button><span id="bookProgress"></span></div></section><div id="measure" inert aria-hidden="true"></div>
+<dialog id="vocab" aria-labelledby="vocabTitle">
+<div class="row"><h2 id="vocabTitle">Vocabulary</h2><button id="closeWords" aria-label="Close vocabulary">✕</button></div>
+<form id="findWord"><input type="search" aria-label="Filter or enter a word" id="filterWords" placeholder="Filter or enter a word" maxlength="80" autocomplete="off"><button type="submit">Find</button></form>
+<div id="wordRows"></div></dialog>
+<dialog id="lookup" aria-labelledby="wordTitle">
+<div class="row"><h2 id="wordTitle"></h2><button id="closeLookup" aria-label="Close word">✕</button></div>
+<div id="wordBook"></div><div id="definition" role="status"></div>
+<p id="meaningCredit"><a id="wordSource" target="_blank" rel="noreferrer">Wiktionary</a> via Free Dictionary API · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer">CC BY-SA 3.0</a></p>
+<p id="wordHint"></p><div id="wordSaved"></div><div id="wordWarning"></div>
+<div class="wordActions"><button id="defineWord">Look up</button><button id="saveWord">Save offline</button></div></dialog>
 <dialog id="stats" aria-labelledby="statsTitle">
 <div class="row"><h2 id="statsTitle">Reading time</h2><button id="closeStats" aria-label="Close statistics">✕</button></div>
 <div id="timeModes" role="group" aria-label="Reading history">
@@ -497,7 +527,7 @@ function leaveFull(){
  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
 }
 function toggleFull(){
- if(!active?.ready||$('panel').open)return;
+ if(!active?.ready||$('panel').open||$('lookup').open||$('vocab').open)return;
  if(immersive()){leaveFull();return}
  const state=active;
  const fallback=()=>{if(active===state&&immersive())note('Pinch inward or press Esc to exit full screen.')};
@@ -526,7 +556,7 @@ function exit(){
 }
 $('back').onclick=exit;
 function go(action){
- const r=active?.view;if(!r||!active.ready||$('panel').open)return;
+ const r=active?.view;if(!r||!active.ready||$('panel').open||$('lookup').open||$('vocab').open)return;
  if(active.reflow){clearTimeout(active.resizeTimer);active.reflow=false;r.resize('100%','100%',active.anchor)}
  active.focusAnchor=null;active.moved=true;
  Promise.resolve().then(()=>action(r)).catch(()=>note('Could not display this page.'));
@@ -537,7 +567,7 @@ function turn(forward){
 }
 $('next').onclick=()=>turn(true);$('prev').onclick=()=>turn(false);
 function keys(e){
- if(!active||e.altKey||e.ctrlKey||e.metaKey||$('panel').open)return;
+ if(!active||e.altKey||e.ctrlKey||e.metaKey||$('panel').open||$('lookup').open||$('vocab').open)return;
  if(e.key==='Escape'){if(immersive())leaveFull();else exit();return}
  if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();toggleFull();return}
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();turn(e.key==='ArrowRight')}
@@ -545,64 +575,114 @@ function keys(e){
 document.addEventListener('keydown',keys);
 function gestures(contents){
  const doc=contents.document;trackInput(doc);
- for(const link of doc.querySelectorAll('a[href],a[href] *')){
-  link.style.setProperty('color','#73b4ff','important');
-  link.style.setProperty('text-decoration-color','#73b4ff','important');
+ // Keep anchor IDs and the DOM structure intact so existing CFIs still resolve.
+ const totalsByHref=new Map();
+ for(const a of doc.querySelectorAll('a[href]')){
+  const target=a.getAttribute('href').trim();
+  totalsByHref.set(target,(totalsByHref.get(target)||0)+a.textContent.trim().length);
  }
- let start,ignoreUntil=0;
+ for(const a of doc.querySelectorAll('a')){
+  const href=a.getAttribute('href')?.trim(),text=a.textContent.trim();
+  const prose=!href||href==='#'||(totalsByHref.get(href)>180&&text.length>6)||text.length>80||text.split(/\s+/).length>12||!!a.querySelector('p,div,section,article');
+  if(prose){
+   a.removeAttribute('href');a.onclick=null;a.style.setProperty('text-decoration','none','important');
+  }
+  for(const el of [a,...a.querySelectorAll('*')]){
+   el.style.setProperty('color',prose?'#d4d4d4':'#73b4ff','important');
+   el.style.setProperty('text-decoration-color',prose?'transparent':'#73b4ff','important');
+  }
+ }
+ const style=doc.createElement('style');
+ style.textContent='@media (any-pointer:coarse){html,body,body *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-tap-highlight-color:transparent}}';
+ doc.head.append(style);
+ const skip=e=>e.target.closest('button,input,select,textarea,audio,video,[contenteditable=true]');
+ let start=null,ignoreUntil=0,holdTimer,held=false,pinch=null,multi=false,moved=false;
+ const cancelHold=()=>clearTimeout(holdTimer);
+ function arm(t){
+  cancelHold();held=false;moved=false;
+  const state=active;
+  holdTimer=setTimeout(()=>{
+   if(!state||state!==active||!doc.defaultView?.frameElement?.isConnected||multi||moved)return;
+   held=true;
+   const word=hitWord(doc,t.clientX,t.clientY);
+   if(word)openWord(word,state.item.id);
+  },520);
+ }
  function tap(x){
   const rect=$('pages').getBoundingClientRect();
   const fraction=(x+doc.defaultView.frameElement.getBoundingClientRect().left-rect.left)/rect.width;
   if(fraction<.36||fraction>.64)turn(fraction>.5);
-
  }
  doc.addEventListener('keydown',keys);
- const skip=e=>e.target.closest('a,button,input,select,textarea,audio,video')||!doc.getSelection().isCollapsed;
  doc.documentElement.style.touchAction=immersive()?'none':'pan-y pinch-zoom';
- let pinch=null,multi=false;
+ doc.addEventListener('contextmenu',e=>{if(start||multi||held||Date.now()<ignoreUntil)e.preventDefault()});
  function separation(touches){
   const [a,b]=touches;
   return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
  }
  doc.addEventListener('touchstart',e=>{
+  cancelHold();
   if(e.touches.length===1){
-   multi=false;pinch=null;start=skip(e)?null:e.touches[0];return;
+   multi=false;pinch=null;held=false;
+   if(skip(e)){start=null;return}
+   const t=e.touches[0];
+   start={x:t.clientX,y:t.clientY,link:e.target.closest('a[href]')};
+   if(!start.link){
+    if(e.cancelable)e.preventDefault();
+    arm(t);
+   }
+   return;
   }
   start=null;multi=true;ignoreUntil=Date.now()+600;
   if(immersive()&&e.cancelable)e.preventDefault();
   pinch=immersive()&&e.touches.length===2?{initial:separation(e.touches),exit:false}:null;
  },{passive:false});
  doc.addEventListener('touchmove',e=>{
+  if(start){
+   const t=e.touches[0];
+   if(Math.hypot(t.clientX-start.x,t.clientY-start.y)>10){cancelHold();moved=true}
+  }
   if(!pinch||e.touches.length!==2||!immersive())return;
   if(e.cancelable)e.preventDefault();
   const distance=separation(e.touches);
   if(pinch.initial-distance>=40&&distance<=pinch.initial*.70)pinch.exit=true;
  },{passive:false});
- doc.addEventListener('touchcancel',()=>{start=null;pinch=null;multi=false});
+ doc.addEventListener('touchcancel',()=>{cancelHold();start=null;pinch=null;multi=false;held=false});
  doc.addEventListener('touchend',e=>{
+  cancelHold();
   if(multi){
    ignoreUntil=Date.now()+600;
-   if(e.touches.length===0){
-    const exitRequested=pinch?.exit;
-    pinch=null;multi=false;
+   if(!e.touches.length){
+    const exitRequested=pinch?.exit;pinch=null;multi=false;
     if(exitRequested&&immersive())leaveFull();
    }
    return;
   }
   if(!start)return;
-  const t=e.changedTouches[0],dx=t.clientX-start.clientX,dy=t.clientY-start.clientY;
+  const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,link=start.link;
   start=null;
-  if(Math.abs(dx)>42&&Math.abs(dx)>1.4*Math.abs(dy)&&!skip(e)){
-   ignoreUntil=Date.now()+500;turn(dx<0);
-  }else if(Math.hypot(dx,dy)<12&&!skip(e)){
-   ignoreUntil=Date.now()+500;tap(t.clientX);
-  }
- },{passive:true});
- doc.addEventListener('click',e=>{
-  if(e.target.closest('a[href]')&&active){active.moved=true;active.focusAnchor=null}
-  if(Date.now()<ignoreUntil||skip(e))return;
-  tap(e.clientX);
+  if(link&&Math.hypot(dx,dy)<12){ignoreUntil=0;return}
+  if(e.cancelable)e.preventDefault();
+  ignoreUntil=Date.now()+550;
+  if(held||lookup.open)return;
+  if(Math.abs(dx)>42&&Math.abs(dx)>1.4*Math.abs(dy))turn(dx<0);
+  else if(!moved&&Math.hypot(dx,dy)<12)tap(t.clientX);
+ },{passive:false});
+ let mouse;
+ doc.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||skip(e)||e.target.closest('a[href]'))return;
+  mouse=e;arm(e);
  });
+ doc.addEventListener('pointermove',e=>{
+  if(mouse&&Math.hypot(e.clientX-mouse.clientX,e.clientY-mouse.clientY)>8){cancelHold();moved=true}
+ });
+ doc.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'){cancelHold();mouse=null;if(held)ignoreUntil=Date.now()+400}});
+ doc.addEventListener('click',e=>{
+  if(Date.now()<ignoreUntil||lookup.open){e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.target.closest('a[href]')&&active){active.moved=true;active.focusAnchor=null;return}
+  if(skip(e)||!doc.getSelection().isCollapsed)return;
+  tap(e.clientX);
+ },true);
 }
 function contentsMenu(book){
  const container=$('chapters');container.replaceChildren();
@@ -632,7 +712,7 @@ async function read(item){
   view.themes.default({'html,body':{background:'#000 !important',color:'#d4d4d4 !important'},
    'body *':{color:'#d4d4d4 !important','background-color':'transparent !important'},
    'p,li,blockquote':{'font-size':'1em !important','line-height':'1.65 !important'},
-   'html body a, html body a *, html body a:visited, html body sup a, html body a sup':{color:'#73b4ff !important','text-decoration-color':'#73b4ff !important'}});
+   'html body a[href], html body a[href] *':{color:'#73b4ff !important','text-decoration-color':'#73b4ff !important'}});
   view.themes.fontSize($('size').value+'px');
   view.on('relocated',loc=>{
    if(active!==state||!loc.start)return;
@@ -711,6 +791,129 @@ const api='/drive/v3/files';
 const oauth=$('login'),statusLine=$('syncStatus');
 let session=null,waiting=false,syncTimer,identityScript,authClient;
 const localGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
+// Only an explicit lookup sends a single word to the English dictionary.
+const wordKey='ohara.words.v1',words=new Map();
+const wordPattern=/^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u;
+const normalizeWord=w=>w.trim().normalize().replaceAll('’',"'").toLowerCase();
+const vocab=$('vocab'),lookup=$('lookup');
+let currentWord='',currentBook='',queryController;
+function storeWords(){
+ try{localStorage.setItem(wordKey,JSON.stringify([...words.values()]))}
+ catch{$('wordWarning').textContent='Storage full. Changes may only last this session.'}
+}
+function mergeWords(rows){
+ if(!Array.isArray(rows))return;
+ let changed=false;
+ for(const row of rows){
+  if(typeof row?.word!=='string'||row.word.length>80||!wordPattern.test(row.word)||!Number.isSafeInteger(row.updatedAt))continue;
+  if(newer(row,words.get(row.word))){words.set(row.word,row);changed=true}
+ }
+ if(changed){storeWords();renderWords()}
+}
+function readWords(){
+ try{mergeWords(JSON.parse(localGet(wordKey)||'[]'))}catch{}
+}
+window.addEventListener('storage',e=>{if(e.key===wordKey)readWords()});
+function writeWord(fields){
+ const previous=words.get(currentWord);
+ let owner;try{owner=deviceID()}catch{}
+ const entry={...fields,word:currentWord,updatedAt:Math.max(Date.now(),(previous?.updatedAt||0)+1),device:owner};
+ words.set(currentWord,entry);storeWords();renderWords();schedule(false,250);
+}
+function renderWords(){
+ const list=[...words.values()].filter(x=>!x.deleted).sort((a,b)=>b.updatedAt-a.updatedAt);
+ $('wordCount').textContent=list.length;
+ const filter=normalizeWord($('filterWords').value);
+ const rows=$('wordRows');rows.replaceChildren();
+ for(const entry of list){
+  const book=shelf.find(b=>b.id===entry.book)?.title||'';
+  if(!normalizeWord(entry.word+' '+book).includes(filter))continue;
+  const button=document.createElement('button');
+  button.innerHTML='<strong></strong><small></small><span></span>';
+  button.firstChild.textContent=entry.word;
+  button.children[1].textContent=book;
+  button.lastChild.textContent=entry.meaning||'Tap for definition';
+  button.onclick=()=>openWord(entry.word,entry.book);
+  rows.append(button);
+ }
+ if(!rows.childElementCount)rows.textContent=list.length?'No matching words.':'Press and hold a word while reading, or look one up here.';
+}
+function openWords(){
+ $('filterWords').value='';renderWords();vocab.showModal();
+}
+$('openWords').onclick=openWords;
+$('closeWords').onclick=()=>vocab.close();
+$('filterWords').oninput=renderWords;
+$('findWord').onsubmit=e=>{
+ e.preventDefault();
+ const word=normalizeWord($('filterWords').value);
+ if(wordPattern.test(word))openWord(word,words.get(word)?.book);
+ else $('wordRows').textContent='Enter one word to look it up.';
+};
+function showEntry(message=''){
+ const entry=words.get(currentWord),saved=entry&&!entry.deleted;
+ $('wordTitle').textContent=currentWord;
+ $('wordBook').textContent=shelf.find(b=>b.id===currentBook)?.title||'';
+ $('definition').textContent=message||entry?.meaning||'';
+ $('saveWord').textContent=saved?'Remove word':'Save offline';
+ $('defineWord').hidden=!!entry?.meaning;
+ $('meaningCredit').hidden=!entry?.meaning;
+ $('wordHint').hidden=!!entry?.meaning;
+ $('wordHint').textContent='Look up sends just this word to dictionaryapi.dev and saves it in Vocabulary.';
+ $('wordSaved').textContent=saved?'Saved in Vocabulary':'';
+ $('wordSource').href='https://en.wiktionary.org/wiki/'+encodeURIComponent(currentWord);
+}
+function openWord(word,book){
+ if(lookup.open)return;
+ currentWord=normalizeWord(word);currentBook=book||'';
+ if(!wordPattern.test(currentWord)||currentWord.length>80)return;
+ pauseReading();$('defineWord').disabled=false;showEntry();lookup.showModal();
+}
+$('closeLookup').onclick=()=>lookup.close();
+lookup.addEventListener('close',()=>{queryController?.abort();interaction()});
+$('saveWord').onclick=()=>{
+ const old=words.get(currentWord);
+ if(old&&!old.deleted){writeWord({deleted:true});lookup.close()}
+ else{writeWord({book:currentBook});showEntry()}
+};
+$('defineWord').onclick=async()=>{
+ const word=currentWord,book=currentBook;
+ const old=words.get(word);
+ if(!old||old.deleted)writeWord({book});
+ if(!navigator.onLine){showEntry('Saved offline. Tap Look up when connected.');return}
+ const controller=queryController=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),10000);
+ $('defineWord').disabled=true;showEntry('Looking up…');
+ try{
+  const res=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word),{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+  if(!res.ok)throw Error(String(res.status));
+  const data=await res.json();
+  const senses=data.flatMap(e=>e.meanings||[]).filter(m=>m.definitions?.[0]?.definition).slice(0,3);
+  if(!senses.length)throw Error('404');
+  const meaning=senses.map(m=>m.partOfSpeech+' · '+m.definitions[0].definition).join('\n\n').slice(0,1600);
+  if(queryController!==controller||!lookup.open||words.get(word)?.deleted)return;
+  writeWord({book,meaning});showEntry();
+ }catch(e){
+  if(queryController===controller&&lookup.open)showEntry(e.message==='404'?'No English definition found. Try the base form of the word.':'Dictionary unavailable. Your word is saved. Try again later.');
+ }finally{
+  clearTimeout(timer);
+  if(queryController===controller)$('defineWord').disabled=false;
+ }
+};
+readWords();renderWords();
+function hitWord(doc,x,y){
+ const hit=doc.caretPositionFromPoint?.(x,y),range=hit?null:doc.caretRangeFromPoint?.(x,y);
+ const node=hit?.offsetNode||range?.startContainer,offset=hit?.offset??range?.startOffset;
+ if(node?.nodeType!==3)return;
+ for(const m of node.data.matchAll(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu)){
+  if(offset<m.index)break;
+  if(offset>m.index+m[0].length)continue;
+  const rects=doc.createRange();
+  rects.setStart(node,m.index);rects.setEnd(node,m.index+m[0].length);
+  if([...rects.getClientRects()].some(r=>x>=r.left-2&&x<=r.right+2&&y>=r.top-4&&y<=r.bottom+4))return m[0];
+ }
+}
+
 // Per-device cumulative milliseconds, keyed by local calendar day and book.
 // Repeated syncs take the maximum of each counter, never sum two snapshots.
 const timeKey='ohara.reading.v1';
@@ -855,7 +1058,7 @@ function pauseReading(){
  checkpoint();active.tracking=false;
 }
 function interaction(){
- if(!active?.ready||document.hidden||$('panel').open)return;
+ if(!active?.ready||document.hidden||$('panel').open||$('lookup').open||$('vocab').open)return;
  const now=Date.now();
  collectTime(now);
  active.lastTick=active.lastInput=now;active.tracking=true;
@@ -1116,7 +1319,7 @@ async function syncMarks(s){
    cached={version:f.version,data:await request(s,api+'/'+encodeURIComponent(f.id)+'?alt=media')};
    s.cache.set(f.id,cached);
   }
-  mergeMarks(cached.data);
+  mergeMarks(cached.data);mergeWords(cached.data._vocab);
   const source=f.name.match(/^ohara-([a-f0-9-]{36})[.]json$/i);
   if(source)mergeTimes(source[1],cached.data._readingMs);
   if(f.name===name)own={id:f.id,data:cached.data};
@@ -1124,6 +1327,8 @@ async function syncMarks(s){
  // Each device only writes its own snapshot. Compare all copies by reading time.
  const data={...own?.data};
  let dirty=false;
+ const mine=[...words.values()].filter(w=>w.device===device).sort((a,b)=>a.word.localeCompare(b.word));
+ if(mine.length&&JSON.stringify(data._vocab)!==JSON.stringify(mine)){data._vocab=mine;dirty=true}
  checkpoint();displayTime();
  if(totals[device]&&JSON.stringify(data._readingMs)!==JSON.stringify(totals[device])){
   data._readingMs={...totals[device]};dirty=true;
@@ -1219,7 +1424,7 @@ async function authorize(result){
   if(owner&&owner!==user.permissionId){
    chooseAccount=true;endSession();status('Use the original Google account for this library');return;
   }
-  if(!owner&&!confirm('Sync all imported EPUBs and reading positions on this browser with '+(user.emailAddress||user.displayName||'this Google Drive')+'? Books in the Ohara folder will also be saved on this device.')){endSession();return}
+  if(!owner&&!confirm('Sync all imported EPUBs, reading positions, reading time and vocabulary on this browser with '+(user.emailAddress||user.displayName||'this Google Drive')+'? Books in the Ohara folder will also be saved on this device.')){endSession();return}
   localStorage.setItem('ohara.owner',user.permissionId);
   chooseAccount=false;
   keepGrant(s);await persistSession(s);check(s);
