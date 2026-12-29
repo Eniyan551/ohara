@@ -67,6 +67,39 @@ html,html:fullscreen{background:#000}
 #readTime{color:#c4c4c4}
 #measure{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;contain:strict;z-index:-1}
 @media(min-width:700px){.immersive #readingStrip{font-size:14px;height:44px}}
+#openStats{display:flex;align-items:center;gap:10px;width:100%;padding:13px 15px;margin-top:8px;background:#0c121a;border:1px solid #1c3047;border-radius:12px;font-size:14px;text-align:left}
+#openStats svg,#todayShort,#timeBooks span:last-child{color:#89c3ff}
+#todayShort{margin-left:auto;font-variant-numeric:tabular-nums}
+#stats{width:min(94%,470px);background:#090b0e}
+#closeStats{height:44px;width:44px}
+#stats h3{font-weight:500;font-size:15px;margin:22px 0 12px}
+#summary{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px;font-size:12px;color:#bbb}
+#summary strong{display:block;color:#eee;font-size:clamp(15px,4vw,21px);font-weight:500;margin-top:6px}
+#bars{display:grid;grid-template-columns:repeat(7,1fr);align-items:end;text-align:center;height:124px;color:#bcbfc4;font-size:11px;border-bottom:1px solid #242930;padding-bottom:10px}
+#bars i{display:block;margin:5px auto;background:#4676a8;border-radius:5px 5px 1px 1px;width:52%}
+#bars div:last-child i{background:#82bfff}
+#timeBooks{font-size:14px}#timeBooks div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #21252a}
+#timeBooks span:first-child{overflow-wrap:anywhere}
+#timeBooks span:last-child{white-space:nowrap}
+#stats p{font-size:12px;color:#a0a7b0;line-height:1.55;margin-bottom:0}
+#readTime{height:44px;min-width:70px;font:inherit;font-variant-numeric:tabular-nums}
+#timeModes{display:flex;gap:3px;margin:12px 0 17px;padding:4px;border:1px solid #222c39;background:#10151c;border-radius:13px}
+#timeModes button{flex:1;min-height:40px;color:#b7bfc8;font-size:14px;border-radius:9px}
+#timeModes [aria-pressed=true]{color:#a9d4ff;background:#193552}
+#periods details{border-bottom:1px solid #242930}
+#periods summary{cursor:pointer;list-style:none;padding:15px 0 13px}
+#periods summary::-webkit-details-marker{display:none}
+#periods summary:focus-visible{outline:2px solid #87c1ff}
+#periods .row{font-size:15px;gap:6px}
+#periods strong{color:#94caff;font-weight:500;font-variant-numeric:tabular-nums;margin-left:auto}
+#periods .row:after{content:'›';color:#aac0d5;font-size:20px;line-height:1}
+#periods [open] .row:after{transform:rotate(90deg)}
+#periods small{display:block;color:#a3adb9;font-size:12px;margin-top:5px}
+#periods .track{display:block;height:5px;background:#202b37;border-radius:4px;margin-top:10px;overflow:hidden}
+#periods i{display:block;height:100%;background:#73b4ff;border-radius:4px}
+.periodBooks{padding:0 0 12px;font-size:13px}
+.periodBooks div{display:flex;gap:8px;justify-content:space-between;padding:6px 0;color:#c6ccd2;overflow-wrap:anywhere}
+.periodBooks span:last-child{white-space:nowrap;color:#94caff}
 </style>
 <body>
 <section id="library">
@@ -74,10 +107,18 @@ html,html:fullscreen{background:#000}
 <button id="add"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Open EPUB</button><input type="file" id="files" hidden multiple accept=".epub,application/epub+zip"></header>
 <main><div class="row"><div><h1>My library</h1><div id="count"></div></div>
 <div class="actions"><button id="grid" aria-label="Grid view" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
-<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><label id="rememberLabel" hidden><input id="rememberDrive" type="checkbox">Remember this device until Google access expires</label><div id="books"></div></main></section>
+<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><label id="rememberLabel" hidden><input id="rememberDrive" type="checkbox">Remember this device until Google access expires</label><button id="openStats" aria-label="Reading time and statistics"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Reading today <span id="todayShort">0s</span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><div id="books"></div></main></section>
 <section hidden id="reader"><header><button id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>Library</span></button><div id="title"></div>
 <div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button><button id="full" title="Full screen (F)" aria-label="Full screen" disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div></header>
-<div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer><div id="readingStrip"><span id="bookPage"></span><time id="readTime"></time><span id="bookProgress"></span></div></section><div id="measure" inert aria-hidden="true"></div>
+<div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer><div id="readingStrip"><span id="bookPage"></span><button id="readTime" title="Clock · Tap for session time" aria-label="Switch between clock and session time"></button><span id="bookProgress"></span></div></section><div id="measure" inert aria-hidden="true"></div>
+<dialog id="stats" aria-labelledby="statsTitle">
+<div class="row"><h2 id="statsTitle">Reading time</h2><button id="closeStats" aria-label="Close statistics">✕</button></div>
+<div id="timeModes" role="group" aria-label="Reading history">
+<button aria-pressed="true" data-mode="overview">Overview</button><button aria-pressed="false" data-mode="month">Monthly</button><button aria-pressed="false" data-mode="year">Yearly</button></div>
+<div id="periods" hidden></div><div id="timeOverview"><div id="summary"><div>Today<strong id="todayLong"></strong></div><div>Last 7 days<strong id="weekLong"></strong></div><div>All time<strong id="allLong"></strong></div></div>
+<div id="bars"></div>
+<h3>Time by book</h3><div id="timeBooks"></div></div>
+<p>Counts time with a book visible. Pauses after 5 minutes of inactivity. Tap or turn a page to resume. Time from different devices is added together.</p></dialog>
 <dialog id="panel" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></div><div id="chapters"></div><div id="settings"><label class="row" for="size">Font size <output id="value"></output></label><input type="range" min="14" max="36" value="20" id="size"></div></dialog>
 <div hidden id="notice" role="status"></div>
 <!-- epub.js 0.3.93
@@ -360,8 +401,8 @@ let minuteTimer,countTimer,countRun=0;
 function clockTick(){
  clearTimeout(minuteTimer);
  if(!immersive())return;
- $('readTime').textContent=clockFormat.format(new Date());
- minuteTimer=setTimeout(clockTick,60050-Date.now()%60000);
+ $('readTime').textContent=elapsedMode?(active?.tracking?sessionText():'Paused'):clockFormat.format(new Date());
+ minuteTimer=setTimeout(clockTick,elapsedMode?1000:60050-Date.now()%60000);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clockTick()});
 function showProgress(){
@@ -474,6 +515,7 @@ document.addEventListener('fullscreenchange',()=>{
 $('full').onclick=toggleFull;
 
 function exit(){
+ pauseReading();displayTime();
  if(immersive())leaveFull();
  clearTimeout(active?.resizeTimer);
  flushPlace();schedule(false,50);
@@ -502,7 +544,7 @@ function keys(e){
 }
 document.addEventListener('keydown',keys);
 function gestures(contents){
- const doc=contents.document;
+ const doc=contents.document;trackInput(doc);
  for(const link of doc.querySelectorAll('a[href],a[href] *')){
   link.style.setProperty('color','#73b4ff','important');
   link.style.setProperty('text-decoration-color','#73b4ff','important');
@@ -577,7 +619,7 @@ function contentsMenu(book){
 }
 async function read(item){
  if(active)return;
- const state=active={item};scrollYBefore=window.scrollY;
+ const state=active={item,elapsed:0};scrollYBefore=window.scrollY;
  fitScreen();$('full').disabled=true;$('reader').hidden=false;$('library').hidden=true;
  $('title').textContent=document.title=item.title;
  $('where').textContent='Opening…';$('toc').disabled=$('type').disabled=true;
@@ -635,11 +677,12 @@ async function read(item){
    await timeout(view.display());
   }
   if(active!==state)return;
-  state.restoring=false;state.ready=true;state.box=layoutKey().split(':').slice(0,2).join(':');$('full').disabled=false;
+  state.restoring=false;state.ready=true;interaction();state.box=layoutKey().split(':').slice(0,2).join(':');$('full').disabled=false;
   if(active===state)$('toc').disabled=$('type').disabled=false;
  }catch(e){console.warn(e);if(active===state){exit();note('Unable to display this EPUB. Try a different book.')}}
 }
 function panel(toc){
+ pauseReading();
  $('heading').textContent=toc?'Contents':'Reading settings';
  $('chapters').hidden=!toc;$('settings').hidden=toc;$('panel').showModal();
 }
@@ -668,6 +711,188 @@ const api='/drive/v3/files';
 const oauth=$('login'),statusLine=$('syncStatus');
 let session=null,waiting=false,syncTimer,identityScript,authClient;
 const localGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
+// Per-device cumulative milliseconds, keyed by local calendar day and book.
+// Repeated syncs take the maximum of each counter, never sum two snapshots.
+const timeKey='ohara.reading.v1';
+let totals={},elapsedMode=false;
+try{totals=JSON.parse(localGet(timeKey))||{}}catch{}
+function dayKey(date){
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+function saveTime(){
+ try{localStorage.setItem(timeKey,JSON.stringify(totals))}
+ catch{if(!active?.timeWarning){note('Reading time could not be saved on this device.');if(active)active.timeWarning=true}}
+}
+function mergeTimes(device,entries,persist=true){
+ if(!/^[a-f0-9-]{36}$/i.test(device)||!entries)return;
+ let changed=false;
+ for(const [key,ms] of Object.entries(entries)){
+  if(!/^\d{4}-\d\d-\d\d\/(?:sample-[0-2]|[a-f0-9]{64})$/.test(key)||!Number.isSafeInteger(ms)||ms<1)continue;
+  const row=totals[device]??={};
+  if(ms>(row[key]||0)){row[key]=ms;changed=true}
+ }
+ if(changed&&persist)saveTime();
+}
+function duration(ms){
+ const s=Math.floor(ms/1000),m=Math.floor(s/60);
+ return m>=60?Math.floor(m/60)+'h '+m%60+'m':m?m+'m '+s%60+'s':s+'s';
+}
+function report(){
+ const dates=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i-6);return d});
+ const days=dates.map(dayKey),daily=days.map(()=>0),books=new Map();
+ let all=0;
+ for(const row of Object.values(totals))for(const [key,ms] of Object.entries(row)){
+  const [day,id]=key.split('/'),i=days.indexOf(day);
+  if(i>=0)daily[i]+=ms;
+  all+=ms;books.set(id,(books.get(id)||0)+ms);
+ }
+ return {all,books,dates,daily,week:daily.reduce((a,b)=>a+b,0),today:daily[6]};
+}
+let historyMode='overview',historySignature='';
+for(const button of $('timeModes').children)button.onclick=()=>{
+ historyMode=button.dataset.mode;
+ for(const other of $('timeModes').children)other.setAttribute('aria-pressed',other===button);
+ displayTime();
+};
+function periodHistory(mode){
+ const yearly=mode==='year',today=dayKey(new Date()),current=today.slice(0,yearly?4:7);
+ const buckets=new Map();
+ function get(k){
+  if(!buckets.has(k))buckets.set(k,{total:0,days:new Set(),books:new Map()});
+  return buckets.get(k);
+ }
+ get(current);
+ for(const row of Object.values(totals))for(const [key,ms] of Object.entries(row)){
+  if(ms<=0)continue;
+  const [day,id]=key.split('/'),bucket=get(day.slice(0,yearly?4:7));
+  bucket.total+=ms;bucket.days.add(day);
+  bucket.books.set(id,(bucket.books.get(id)||0)+ms);
+ }
+ return [...buckets.entries()].sort(([a],[b])=>b.localeCompare(a));
+}
+function showHistory(){
+ const root=$('periods'),yearly=historyMode==='year',entries=periodHistory(historyMode);
+ const signature=JSON.stringify([historyMode,entries.map(([k,v])=>[k,v.total]),shelf.map(b=>b.id)]);
+ if(signature===historySignature)return;
+ historySignature=signature;
+ const expanded=new Set([...root.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+ root.replaceChildren();
+ const max=Math.max(1,...entries.map(([,bucket])=>bucket.total));
+ for(const [key,bucket] of entries){
+  const details=document.createElement('details');
+  details.dataset.key=key;details.open=expanded.has(key);
+  const [year,month]=key.split('-');
+  const label=yearly?year:new Date(+year,+month-1,1,12).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  details.innerHTML='<summary><div class="row"><span></span><strong></strong></div><small></small><span class="track"><i></i></span></summary><div class="periodBooks"></div>';
+  details.querySelector('.row span').textContent=label;
+  details.querySelector('strong').textContent=duration(bucket.total);
+  const n=bucket.days.size,b=bucket.books.size;
+  details.querySelector('small').textContent=n+' reading day'+(n===1?'':'s')+' · '+b+' book'+(b===1?'':'s');
+  details.querySelector('i').style.width=(bucket.total?Math.max(1,100*bucket.total/max):0)+'%';
+  const list=details.querySelector('.periodBooks');
+  for(const [id,ms] of [...bucket.books].sort((a,b)=>b[1]-a[1])){
+   const line=document.createElement('div'),name=document.createElement('span'),time=document.createElement('span');
+   name.textContent=shelf.find(item=>item.id===id)?.title||'Book unavailable on this device';
+   time.textContent=duration(ms);line.append(name,time);list.append(line);
+  }
+  if(!b)list.textContent='No reading recorded this '+(yearly?'year.':'month.');
+  root.append(details);
+ }
+}
+function displayTime(){
+ const r=report();
+ $('todayShort').textContent=duration(r.today);
+ if(!$('stats').open)return;
+ $('timeOverview').hidden=historyMode!=='overview';
+ $('periods').hidden=historyMode==='overview';
+ if(historyMode!=='overview'){showHistory();return}
+ $('todayLong').textContent=duration(r.today);
+ $('weekLong').textContent=duration(r.week);
+ $('allLong').textContent=duration(r.all);
+ $('bars').replaceChildren();
+ const max=Math.max(...r.daily,1);
+ r.daily.forEach((ms,i)=>{
+  const col=document.createElement('div'),bar=document.createElement('i'),label=document.createElement('span');
+  bar.style.height=(ms?Math.max(4,76*ms/max):2)+'px';
+  label.textContent=r.dates[i].toLocaleDateString(undefined,{weekday:'short'});
+  col.title=r.dates[i].toLocaleDateString()+' · '+duration(ms);
+  col.append(ms?duration(ms).split(' ')[0]:'–',bar,label);$('bars').append(col);
+ });
+ $('timeBooks').replaceChildren();
+ const entries=shelf.filter(i=>r.books.has(i.id)).sort((a,b)=>r.books.get(b.id)-r.books.get(a.id));
+ for(const item of entries){
+  const line=document.createElement('div'),title=document.createElement('span'),value=document.createElement('span');
+  title.textContent=item.title;value.textContent=duration(r.books.get(item.id));
+  line.append(title,value);$('timeBooks').append(line);
+ }
+ if(!entries.length)$('timeBooks').textContent='Open a book to start tracking.';
+}
+function collectTime(now=Date.now()){
+ const s=active;
+ if(!s?.tracking)return;
+ const start=s.lastTick,end=Math.min(now,s.lastInput+300000);
+ s.lastTick=now;
+ if(end<=start)return;
+ s.elapsed+=end-start;
+ let id;
+ try{id=deviceID()}catch{return}
+ const row=totals[id]??={};
+ for(let cursor=start;cursor<end;){
+  const d=new Date(cursor),key=dayKey(d)+'/'+s.item.id;
+  d.setHours(24,0,0,0);
+  const next=Math.min(end,d.getTime());
+  row[key]=(row[key]||0)+next-cursor;
+  cursor=next;
+ }
+ s.unsaved=true;
+}
+function checkpoint(){
+ collectTime();
+ if(active?.unsaved){saveTime();active.unsaved=false}
+}
+function pauseReading(){
+ if(!active)return;
+ checkpoint();active.tracking=false;
+}
+function interaction(){
+ if(!active?.ready||document.hidden||$('panel').open)return;
+ const now=Date.now();
+ collectTime(now);
+ active.lastTick=active.lastInput=now;active.tracking=true;
+}
+function trackInput(doc){
+ for(const event of ['pointerdown','keydown','touchstart'])doc.addEventListener(event,interaction,{passive:true,capture:true});
+}
+function sessionText(){
+ const seconds=Math.floor((active?.elapsed||0)/1000);
+ const pad=n=>String(n).padStart(2,'0');
+ return (seconds>=3600?Math.floor(seconds/3600)+':':'')+pad(Math.floor(seconds/60)%60)+':'+pad(seconds%60);
+}
+trackInput(document);
+$('openStats').onclick=()=>{$('stats').showModal();displayTime()};
+$('closeStats').onclick=()=>$('stats').close();
+$('readTime').onclick=()=>{
+ interaction();elapsedMode=!elapsedMode;clockTick();
+ $('readTime').title=elapsedMode?'Session time · Tap for clock':'Clock · Tap for session time';
+};
+$('panel').addEventListener('close',interaction);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseReading();else interaction()});
+window.addEventListener('pagehide',pauseReading);
+window.addEventListener('pageshow',interaction);
+window.addEventListener('storage',e=>{
+ if(e.key!==timeKey||!e.newValue)return;
+ try{for(const [id,row] of Object.entries(JSON.parse(e.newValue)))mergeTimes(id,row,false);displayTime()}catch{}
+});
+setInterval(()=>{
+ if(document.hidden)return;
+ if(active?.tracking){
+  collectTime();
+  if(Date.now()-active.lastInput>=300000){pauseReading();if(elapsedMode)clockTick()}
+ }
+},1000);
+setInterval(()=>{if(active)checkpoint();else displayTime()},10000);
+displayTime();
+
 const linked=()=>localGet('ohara.owner');
 const isHosted=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
 const tabKey='ohara.drive.tab.v1';
@@ -892,11 +1117,17 @@ async function syncMarks(s){
    s.cache.set(f.id,cached);
   }
   mergeMarks(cached.data);
+  const source=f.name.match(/^ohara-([a-f0-9-]{36})[.]json$/i);
+  if(source)mergeTimes(source[1],cached.data._readingMs);
   if(f.name===name)own={id:f.id,data:cached.data};
  }
  // Each device only writes its own snapshot. Compare all copies by reading time.
  const data={...own?.data};
  let dirty=false;
+ checkpoint();displayTime();
+ if(totals[device]&&JSON.stringify(data._readingMs)!==JSON.stringify(totals[device])){
+  data._readingMs={...totals[device]};dirty=true;
+ }
  for(const item of shelf){
   const m=saved(item.id);
   if(!m||(m.device&&m.device!==device)||!newer(m,data[item.id]))continue;
@@ -967,7 +1198,7 @@ async function sync(){
   }
  }finally{
   if(s===session){
-   s.busy=false;draw();
+   s.busy=false;draw();displayTime();
    if(s.again){s.again=false;schedule(false,250)}
   }
  }
