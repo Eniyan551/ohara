@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; frame-src blob: 'self'; connect-src blob: data:; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; worker-src 'self'; style-src https://accounts.google.com/gsi/style 'unsafe-inline' blob: data:; img-src data: blob:; font-src data: blob:; frame-src https://accounts.google.com blob: 'self'; connect-src https://accounts.google.com https://www.googleapis.com blob: data:; base-uri 'self'; form-action 'none'">
 <title>Ohara · My library</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#deddd9;font:16px system-ui,sans-serif;color-scheme:dark}
@@ -42,6 +42,12 @@ dialog{background:#111;border:1px solid #333;border-radius:18px;color:inherit;wi
 .resume{display:block;color:#80baff;font-size:13px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cover:has(.plain){display:grid;place-items:center;padding:12%;text-align:center;font:clamp(17px,2vw,28px) Georgia;color:#bbdaff;overflow-wrap:anywhere;background:linear-gradient(145deg,#17355c,#071322)}
 .list .cover:has(.plain){padding:4px;font-size:11px}
+#cloud{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:20px 0 0;font-size:14px}
+#login{display:flex;gap:9px;align-items:center;border:1px solid #3d4856;padding:0 15px;height:42px;border-radius:24px;background:#0c1016;color:#b9d9ff;font-weight:500}
+#login:hover{background:#162439}
+#logout,#syncStatus{color:#aaa;font-size:13px;overflow-wrap:anywhere}#logout{padding:10px 0}
+#logout:hover{color:#80baff}
+@media(max-width:650px){#cloud{gap:5px 16px}#syncStatus{width:100%}#books{margin-top:20px}}
 </style>
 <body>
 <section id="library">
@@ -49,7 +55,7 @@ dialog{background:#111;border:1px solid #333;border-radius:18px;color:inherit;wi
 <button id="add"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Open EPUB</button><input type="file" id="files" hidden multiple accept=".epub,application/epub+zip"></header>
 <main><div class="row"><div><h1>My library</h1><div id="count"></div></div>
 <div class="actions"><button id="grid" aria-label="Grid view" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
-<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="books"></div></main></section>
+<button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><div id="books"></div></main></section>
 <section hidden id="reader"><header><button id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>Library</span></button><div id="title"></div>
 <div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button></div></header>
 <div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer></section>
@@ -151,13 +157,14 @@ function visiblePoint(view,loc){
  return fallback;
 }
 function remember(item,loc,label){
- if(!loc?.start?.cfi||active?.restoring||!active?.view)return;
+ if(!active?.moved||!loc?.start?.cfi||active?.restoring||!active?.view)return;
  const {page,total}=loc.start.displayed,layout=layoutKey(),index=loc.start.index;
  const prev=saved(item.id);
  if(prev?.layout===layout&&prev.index===index&&prev.page===page&&prev.total===total)return;
  const cfi=visiblePoint(active.view,loc);
  try{
-  localStorage.setItem(key(item.id),JSON.stringify({cfi,label,layout,index,page,total,updatedAt:Date.now()}));
+  localStorage.setItem(key(item.id),JSON.stringify({cfi,label,layout,index,page,total,device:deviceID(),updatedAt:Date.now()}));
+  schedule();
  }catch{note('Browser storage unavailable. Your place could not be saved.')}
 }
 function flushPlace(){
@@ -234,7 +241,7 @@ for(const id of ['grid','list'])$(id).onclick=()=>{
  for(const option of ['grid','list'])$(option).setAttribute('aria-pressed',option===id);
 };
 let timer;
-restore();
+const libraryReady=restore();
 function note(message){
  clearTimeout(timer); $('notice').textContent=message;$('notice').hidden=!message;
  if(message)timer=setTimeout(()=>note(''),5000);
@@ -279,11 +286,12 @@ $('files').onchange=async()=>{
  draw();$('add').disabled=false;
  note(failed?'Could not open '+failed+' file(s). Choose a valid DRM-free EPUB.':'');
  if(temporary)note('Book storage unavailable. Keep the original EPUB to reopen it.');
+ if(added)schedule(true,50);
  if(files.length===1&&added)read(added);
 };
 let active=null,position=null,scrollYBefore=0;
 function exit(){
- flushPlace();
+ flushPlace();schedule(false,50);
  const old=active;active=null;position=null;
  if(old?.book)old.book.destroy();
  $('pages').replaceChildren();$('reader').hidden=true;$('library').hidden=false;
@@ -292,6 +300,7 @@ function exit(){
 $('back').onclick=exit;
 function go(action){
  const r=active?.view;if(!r||!active.ready||$('panel').open)return;
+ active.moved=true;
  Promise.resolve().then(()=>action(r)).catch(()=>note('Could not display this page.'));
 }
 function turn(forward){
@@ -333,6 +342,7 @@ function gestures(contents){
   }
  },{passive:true});
  doc.addEventListener('click',e=>{
+  if(e.target.closest('a[href]')&&active)active.moved=true;
   if(Date.now()<ignoreUntil||skip(e))return;
   tap(e.clientX);
  });
@@ -435,4 +445,228 @@ $('size').onchange=()=>{
  requestAnimationFrame(()=>{if(active?.view===r)r.display(cfi)});
 };
 function decode(data){return Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer}
+// Ohara uses Google Identity Services' browser token flow. Credentials stay in memory.
+const clientID='178006340360-fkdie5tn5bjcq1u7idbtkjhtu202fetm.apps.googleusercontent.com';
+const scopes=['drive.file','drive.appdata'].map(s=>'https://www.googleapis.com/auth/'+s);
+const driveRoot='https://www.googleapis.com';
+const api='/drive/v3/files';
+const oauth=$('login'),statusLine=$('syncStatus');
+let session=null,waiting=false,syncTimer,identityScript,authClient;
+const localGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
+const linked=()=>localGet('ohara.owner');
+const isHosted=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function status(message){
+ statusLine.textContent=message;
+ oauth.textContent=session?'Sync now':linked()?'Reconnect Google':'Sign in with Google';
+ $('logout').hidden=!session;
+ oauth.disabled=waiting||!navigator.onLine||!isHosted;
+}
+function idle(){
+ status(!navigator.onLine?'Offline · Saved on this device':!isHosted?'Open the hosted site for Drive sync':linked()?'Saved locally · Reconnect to sync':'Saved on this device');
+}
+function endSession(){
+ const old=session;session=null;
+ if(old){clearTimeout(old.expiry);old.controller.abort();old.token=''}
+ waiting=false;idle();
+}
+$('logout').onclick=endSession;
+function loadIdentity(){
+ if(window.google?.accounts?.oauth2)return;
+ if(identityScript)identityScript.remove();
+ identityScript=document.createElement('script');
+ identityScript.src='https://accounts.google.com/gsi/client';
+ identityScript.async=true;
+ identityScript.onerror=()=>status('Google sign-in unavailable · Check your connection or browser settings');
+ identityScript.onload=()=>{if(!session&&!waiting)idle()};
+ document.head.append(identityScript);
+}
+function check(s){
+ if(session!==s)throw Error('Session ended');
+}
+async function request(s,path,method='GET',body,raw=false){
+ check(s);
+ const controller=new AbortController();
+ const cancel=()=>controller.abort();
+ const timer=setTimeout(cancel,body?.size>1000000?300000:35000);
+ s.controller.signal.addEventListener('abort',cancel);
+ try{
+  const res=await fetch(driveRoot+path,{method,headers:{Authorization:'Bearer '+s.token},body,signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+  check(s);
+  if(res.status===401){endSession();status('Google session expired · Reconnect to sync');throw Error('Expired')}
+  if(!res.ok)throw Error('Drive error '+res.status);
+  const value=await (raw?res.arrayBuffer():res.json());
+  check(s);return value;
+ }finally{clearTimeout(timer);s.controller.signal.removeEventListener('abort',cancel)}
+}
+const jsonBlob=data=>new Blob([JSON.stringify(data)],{type:'application/json'});
+async function createFile(s,meta,file){
+ const b='ohara_'+crypto.randomUUID();
+ const parts=['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(meta),
+  '\r\n--'+b+'\r\nContent-Type: '+file.type+'\r\n\r\n',file,'\r\n--'+b+'--\r\n'];
+ return request(s,'/upload'+api+'?uploadType=multipart&fields=id','POST',new Blob(parts,{type:'multipart/related; boundary='+b}));
+}
+async function listFiles(s,space){
+ const files=[];
+ const params=new URLSearchParams({spaces:space,q:"trashed = false and appProperties has { key='ohara' and value='v1' }",fields:'nextPageToken,files(id,name,version,appProperties,mimeType)',pageSize:100});
+ do{
+  const page=await request(s,api+'?'+params);
+  files.push(...(page.files||[]));
+  if(!page.nextPageToken)break;
+  params.set('pageToken',page.nextPageToken);
+ }while(true);
+ return files;
+}
+function deviceID(){
+ let id=localGet('ohara.device');
+ if(!id){id=crypto.randomUUID();localStorage.setItem('ohara.device',id)}
+ return id;
+}
+function newer(a,b){
+ return !b||a.updatedAt>b.updatedAt||(a.updatedAt===b.updatedAt&&String(a.device||'')>String(b.device||''));
+}
+function mergeMarks(data){
+ for(const [id,mark] of Object.entries(data||{})){
+  if(!/^(?:[a-f0-9]{64}|sample-[0-2])$/.test(id)||typeof mark?.cfi!=='string'||!mark.cfi.startsWith('epubcfi(')||!Number.isSafeInteger(mark.updatedAt))continue;
+  if(!newer(mark,saved(id)))continue;
+  localStorage.setItem(key(id),JSON.stringify(mark));
+  if(active?.item.id===id){
+   active.moved=false;
+   note('Newer position saved from Drive. Reopen this book to resume there.');
+  }
+ }
+}
+async function syncMarks(s){
+ const files=await listFiles(s,'appDataFolder'),device=deviceID();
+ const name='ohara-'+device+'.json';
+ let own;
+ for(const f of files){
+  if(!f.name.startsWith('ohara-')||f.mimeType!=='application/json')continue;
+  let cached=s.cache.get(f.id);
+  if(!cached||cached.version!==f.version){
+   cached={version:f.version,data:await request(s,api+'/'+encodeURIComponent(f.id)+'?alt=media')};
+   s.cache.set(f.id,cached);
+  }
+  mergeMarks(cached.data);
+  if(f.name===name)own={id:f.id,data:cached.data};
+ }
+ // Each device only writes its own snapshot. Compare all copies by reading time.
+ const data={...own?.data};
+ let dirty=false;
+ for(const item of shelf){
+  const m=saved(item.id);
+  if(!m||(m.device&&m.device!==device)||!newer(m,data[item.id]))continue;
+  data[item.id]={...m,device};dirty=true;
+  if(!m.device)localStorage.setItem(key(item.id),JSON.stringify(data[item.id]));
+ }
+ if(dirty){
+  if(own){
+   await request(s,'/upload'+api+'/'+encodeURIComponent(own.id)+'?uploadType=media','PATCH',jsonBlob(data));
+   s.cache.delete(own.id);
+  }else await createFile(s,{name,parents:['appDataFolder'],appProperties:{ohara:'v1'}},jsonBlob(data));
+ }
+}
+async function syncBooks(s){
+ const files=await listFiles(s,'drive');
+ let folder=files.find(f=>f.mimeType==='application/vnd.google-apps.folder');
+ const remote=new Map();
+ for(const f of files){
+  const id=f.appProperties?.book;
+  if(/^[a-f0-9]{64}$/.test(id))remote.set(id,f);
+ }
+ for(const item of [...shelf]){
+  if(!item.file||remote.has(item.id))continue;
+  status('Uploading · '+item.title);
+  if(!folder)folder=await request(s,api+'?fields=id','POST',jsonBlob({name:'Ohara',mimeType:'application/vnd.google-apps.folder',appProperties:{ohara:'v1'}}));
+  await createFile(s,{name:item.title.slice(0,160)+'.epub',parents:[folder.id],appProperties:{ohara:'v1',book:item.id}},item.file);
+ }
+ for(const [id,f] of remote){
+  if(shelf.some(b=>b.id===id))continue;
+  status('Downloading · '+f.name);
+  const bytes=await request(s,api+'/'+encodeURIComponent(f.id)+'?alt=media','GET',undefined,true);
+  if(await identify(bytes)!==id)throw Error('Changed file');
+  const book=await load(bytes);
+  let art=null;
+  try{if(book.cover)art=await timeout(Promise.resolve(book.archive.getBlob(book.cover)))}catch{}
+  const meta=book.packaging.metadata;
+  const record={id,title:meta.title||f.name,author:meta.creator||'Unknown author',art,addedAt:Date.now(),file:new Blob([bytes],{type:'application/epub+zip'})};
+  book.destroy();check(s);
+  if(shelf.some(b=>b.id===id))continue;
+  const item=onShelf(record);
+  try{await booksDB(record)}catch{item.temporary=true}
+  check(s);shelf.unshift(item);draw();
+ }
+}
+function schedule(full=false,delay=1300){
+ if(!session)return;
+ session.full ||= full;
+ if(!navigator.onLine){idle();return}
+ clearTimeout(syncTimer);
+ syncTimer=setTimeout(sync,delay);
+}
+async function sync(){
+ const s=session;
+ if(!s||!navigator.onLine)return idle();
+ if(!s.confirmed)return;
+ if(s.busy){s.again=true;return}
+ const full=s.full;s.full=false;s.busy=true;
+ status('Syncing with Drive…');
+ try{
+  await syncMarks(s);
+  if(full)await syncBooks(s);
+  check(s);
+  status('Synced · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+ }catch(e){
+  if(s===session){
+   s.full ||= full;
+   status(navigator.onLine?(e.message.startsWith('Drive error')?e.message:'Sync incomplete')+' · Tap Sync now to retry':'Offline · Saved on this device');
+  }
+ }finally{
+  if(s===session){
+   s.busy=false;draw();
+   if(s.again){s.again=false;schedule(false,250)}
+  }
+ }
+}
+async function authorize(result){
+ waiting=false;
+ if(result.error||!result.access_token||!scopes.every(scope=>result.scope?.split(' ').includes(scope))){
+  status('Both Drive permissions are needed. Try again.');return;
+ }
+ const s=session={token:result.access_token,controller:new AbortController(),cache:new Map(),full:true};
+ s.expiry=setTimeout(()=>{if(session===s)endSession()},Math.max(1,Number(result.expires_in||3600)-30)*1000);
+ try{
+  waiting=true;status('Checking Drive account…');
+  const {user}=await request(s,'/drive/v3/about?fields=user(permissionId,emailAddress,displayName)');
+  if(!user?.permissionId)throw Error('Account unavailable');
+  const owner=linked();
+  if(owner&&owner!==user.permissionId){
+   endSession();status('Use the original Google account for this library');return;
+  }
+  if(!owner&&!confirm('Sync all imported EPUBs and reading positions on this browser with '+(user.emailAddress||user.displayName||'this Google Drive')+'? Books in the Ohara folder will also be saved on this device.')){endSession();return}
+  localStorage.setItem('ohara.owner',user.permissionId);
+  await libraryReady;check(s);
+  s.confirmed=true;waiting=false;sync();
+ }catch(e){if(s===session){endSession();status('Could not connect · Check Drive access and browser storage')}}
+}
+oauth.onclick=()=>{
+ if(session){schedule(true,0);return}
+ if(!window.google?.accounts?.oauth2){status('Loading Google · Tap again when ready');loadIdentity();return}
+ waiting=true;status('Waiting for Google…');
+ const failed=()=>{waiting=false;status('Sign-in interrupted · Allow pop-ups and try again')};
+ try{
+  authClient=google.accounts.oauth2.initTokenClient({client_id:clientID,scope:scopes.join(' '),include_granted_scopes:false,callback:authorize,error_callback:failed});
+  authClient.requestAccessToken({prompt:'select_account'});
+ }catch{failed()}
+};
+window.addEventListener('online',()=>{if(!window.google?.accounts?.oauth2&&isHosted)loadIdentity();if(session)schedule(true,50);else idle()});
+window.addEventListener('offline',idle);
+document.addEventListener('visibilitychange',()=>{if(session)schedule(!document.hidden,50)});
+window.addEventListener('storage',e=>{if(e.key?.startsWith('folio:position:')){if(active&&e.key===key(active.item.id))active.moved=false;draw();schedule()}});
+setInterval(()=>{if(session&&!document.hidden&&navigator.onLine)schedule(true,100)},60000);
+idle();
+if(isHosted){
+ if(navigator.onLine)loadIdentity();
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>status('Offline launch unavailable · Check sw.js'));
+}
+
 </script></body></html>
