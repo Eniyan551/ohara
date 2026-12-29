@@ -48,6 +48,15 @@ dialog{background:#111;border:1px solid #333;border-radius:18px;color:inherit;wi
 #logout,#syncStatus{color:#aaa;font-size:13px;overflow-wrap:anywhere}#logout{padding:10px 0}
 #logout:hover{color:#80baff}
 @media(max-width:650px){#cloud{gap:5px 16px}#syncStatus{width:100%}#books{margin-top:20px}}
+html,html:fullscreen{background:#000}
+#reader{position:fixed;inset:0;overflow:hidden;background:#000;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:var(--screen-height,100dvh);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#reader.immersive{grid-template-rows:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.immersive header,.immersive footer{display:none}
+.immersive #pages{width:100%}
+#pages{margin:0 auto}
+#full{color:#87c1ff}
+#full svg{width:20px;height:20px}
+@media(max-width:420px){#reader header{padding:0 5px;gap:3px}#title{font-size:13px}}
 </style>
 <body>
 <section id="library">
@@ -57,7 +66,7 @@ dialog{background:#111;border:1px solid #333;border-radius:18px;color:inherit;wi
 <div class="actions"><button id="grid" aria-label="Grid view" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
 <button id="list" aria-label="List view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg></button></div></div><div id="cloud"><button id="login">Sign in with Google</button><button id="logout" hidden>Sign out</button><span id="syncStatus" role="status"></span></div><div id="books"></div></main></section>
 <section hidden id="reader"><header><button id="back" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>Library</span></button><div id="title"></div>
-<div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button></div></header>
+<div class="tools"><button id="toc" aria-label="Table of contents" title="Contents"></button><button id="type" aria-label="Font size" title="Font size">Aa</button><button id="full" title="Full screen (F)" aria-label="Full screen" disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div></header>
 <div id="pages"></div><footer><button id="prev" aria-label="Previous page"></button><div id="where" aria-live="polite"></div><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></footer></section>
 <dialog id="panel" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></div><div id="chapters"></div><div id="settings"><label class="row" for="size">Font size <output id="value"></output></label><input type="range" min="14" max="36" value="20" id="size"></div></dialog>
 <div hidden id="notice" role="status"></div>
@@ -157,7 +166,7 @@ function visiblePoint(view,loc){
  return fallback;
 }
 function remember(item,loc,label){
- if(!active?.moved||!loc?.start?.cfi||active?.restoring||!active?.view)return;
+ if(active?.reflow||!active?.moved||!loc?.start?.cfi||active?.restoring||!active?.view)return;
  const {page,total}=loc.start.displayed,layout=layoutKey(),index=loc.start.index;
  const prev=saved(item.id);
  if(prev?.layout===layout&&prev.index===index&&prev.page===page&&prev.total===total)return;
@@ -290,7 +299,73 @@ $('files').onchange=async()=>{
  if(files.length===1&&added)read(added);
 };
 let active=null,position=null,scrollYBefore=0;
+const readerBox=$('reader');
+function fitScreen(){
+ const visual=window.visualViewport;
+ if(visual&&Math.abs(visual.scale-1)>.02)return;
+ const height=Math.round(visual?.height||window.innerHeight);
+ if(height>0)readerBox.style.setProperty('--screen-height',height+'px');
+}
+window.addEventListener('resize',fitScreen);
+window.visualViewport?.addEventListener('resize',fitScreen);
+window.addEventListener('pageshow',fitScreen);
+function resizing(state){
+ if(!state?.ready||active!==state)return;
+ if(!state.reflow){
+  state.anchor=state.focusAnchor||(position?visiblePoint(state.view,position):undefined);
+  state.moved=false;
+  state.reflow=true;
+ }
+ clearTimeout(state.resizeTimer);
+ state.resizeTimer=setTimeout(async()=>{
+  if(state!==active)return;
+  const anchor=state.anchor;
+  try{
+   state.view.resize('100%','100%',anchor);
+   if(anchor){
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(active===state&&state.reflow)await state.view.display(anchor);
+   }
+  }catch{}finally{state.reflow=false}
+ },110);
+}
+new ResizeObserver(()=>{if(active?.ready&&active.box!==layoutKey().split(':').slice(0,2).join(':')){
+ active.box=layoutKey().split(':').slice(0,2).join(':');resizing(active);
+}}).observe($('pages'));
+function immersive(){return readerBox.classList.contains('immersive')}
+function focusMode(on){
+ if(on!==immersive()){
+  if(active&&position&&on)active.focusAnchor=visiblePoint(active.view,position);
+  resizing(active);
+  if(active&&!on)active.focusAnchor=null;
+  readerBox.classList.toggle('immersive',on);
+ }
+ fitScreen();
+}
+function leaveFull(){
+ focusMode(false);note('');
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+function toggleFull(){
+ if(!active?.ready||$('panel').open)return;
+ if(immersive()){leaveFull();return}
+ const state=active;
+ const fallback=()=>{if(active===state&&immersive())note('Reader controls hidden. Tap the centre to bring them back.')};
+ focusMode(true);
+ note('Tap the centre of the page to exit full screen.');
+ if(document.fullscreenEnabled&&document.documentElement.requestFullscreen){
+  document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(fallback);
+ }else fallback();
+}
+document.addEventListener('fullscreenchange',()=>{
+ if(!active)return;
+ focusMode(!!document.fullscreenElement);
+ if(!immersive())note('');
+});
+$('full').onclick=toggleFull;
 function exit(){
+ if(immersive())leaveFull();
+ clearTimeout(active?.resizeTimer);
  flushPlace();schedule(false,50);
  const old=active;active=null;position=null;
  if(old?.book)old.book.destroy();
@@ -300,7 +375,8 @@ function exit(){
 $('back').onclick=exit;
 function go(action){
  const r=active?.view;if(!r||!active.ready||$('panel').open)return;
- active.moved=true;
+ if(active.reflow){clearTimeout(active.resizeTimer);active.reflow=false;r.resize('100%','100%',active.anchor)}
+ active.focusAnchor=null;active.moved=true;
  Promise.resolve().then(()=>action(r)).catch(()=>note('Could not display this page.'));
 }
 function turn(forward){
@@ -310,7 +386,8 @@ function turn(forward){
 $('next').onclick=()=>turn(true);$('prev').onclick=()=>turn(false);
 function keys(e){
  if(!active||e.altKey||e.ctrlKey||e.metaKey||$('panel').open)return;
- if(e.key==='Escape')exit();
+ if(e.key==='Escape'){if(immersive())leaveFull();else exit();return}
+ if(e.key.toLowerCase()==='f'&&!e.repeat){e.preventDefault();toggleFull();return}
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();turn(e.key==='ArrowRight')}
 }
 document.addEventListener('keydown',keys);
@@ -325,6 +402,7 @@ function gestures(contents){
   const rect=$('pages').getBoundingClientRect();
   const fraction=(x+doc.defaultView.frameElement.getBoundingClientRect().left-rect.left)/rect.width;
   if(fraction<.36||fraction>.64)turn(fraction>.5);
+  else if(immersive())leaveFull();
  }
  doc.addEventListener('keydown',keys);
  const skip=e=>e.target.closest('a,button,input,select,textarea,audio,video')||!doc.getSelection().isCollapsed;
@@ -342,7 +420,7 @@ function gestures(contents){
   }
  },{passive:true});
  doc.addEventListener('click',e=>{
-  if(e.target.closest('a[href]')&&active)active.moved=true;
+  if(e.target.closest('a[href]')&&active){active.moved=true;active.focusAnchor=null}
   if(Date.now()<ignoreUntil||skip(e))return;
   tap(e.clientX);
  });
@@ -363,7 +441,7 @@ function contentsMenu(book){
 async function read(item){
  if(active)return;
  const state=active={item};scrollYBefore=window.scrollY;
- $('reader').hidden=false;$('library').hidden=true;
+ fitScreen();$('full').disabled=true;$('reader').hidden=false;$('library').hidden=true;
  $('title').textContent=document.title=item.title;
  $('where').textContent='Opening…';$('toc').disabled=$('type').disabled=true;
  try{
@@ -420,7 +498,7 @@ async function read(item){
    await timeout(view.display());
   }
   if(active!==state)return;
-  state.restoring=false;state.ready=true;
+  state.restoring=false;state.ready=true;state.box=layoutKey().split(':').slice(0,2).join(':');$('full').disabled=false;
   if(active===state)$('toc').disabled=$('type').disabled=false;
  }catch(e){console.warn(e);if(active===state){exit();note('Unable to display this EPUB. Try a different book.')}}
 }
